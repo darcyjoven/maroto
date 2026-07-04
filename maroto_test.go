@@ -142,6 +142,21 @@ func TestMaroto_AddRow(t *testing.T) {
 	})
 }
 
+func TestMaroto_FillPageToAddNew(t *testing.T) {
+	t.Run("when FillPageToAddNew is called, it should add components to the new page", func(t *testing.T) {
+		// Arrange
+		sut := maroto.New()
+
+		// Act
+		sut.AddRows(row.New(15))
+		sut.FillPageToAddNew()
+		sut.AddRows(row.New(15))
+
+		// Assert
+		test.New(t).Assert(sut.GetStructure()).Equals("maroto_fill_page_1.json")
+	})
+}
+
 func TestMaroto_AddRows(t *testing.T) {
 	t.Parallel()
 	t.Run("when col is not sent, should empty col is set", func(t *testing.T) {
@@ -472,9 +487,22 @@ func TestMaroto_FitlnCurrentPage(t *testing.T) {
 		}
 
 		sut.AddPages(page.New().Add(rows...))
-		assert.True(t, sut.FitlnCurrentPage(40))
+		assert.Equal(t, 10, sut.FitsOnCurrentPage(rows...))
 	})
-	t.Run("when it have content with an automatic height of 10 and the height sent fits the current page, it should return true",
+	t.Run("when half of the rows fit on the current page, should return the amount that fits", func(t *testing.T) {
+		sut := maroto.New(config.NewBuilder().
+			WithDimensions(210.0, 297.0).
+			Build())
+
+		var rows []core.Row
+		for i := 0; i < 20; i++ {
+			rows = append(rows, row.New(10).Add(col.New(12)))
+		}
+
+		sut.AddPages(page.New().Add(rows...))
+		assert.Equal(t, 6, sut.FitsOnCurrentPage(rows...))
+	})
+	t.Run("when it have content with an automatic height of 10 and the height sent fits the current page, it should return 1",
 		func(t *testing.T) {
 			t.Parallel()
 			sut := maroto.New(config.NewBuilder().
@@ -483,11 +511,11 @@ func TestMaroto_FitlnCurrentPage(t *testing.T) {
 
 			var rows []core.Row
 			for i := 0; i < 10; i++ {
-				rows = append(rows, row.New().Add(text.NewCol(12, "teste")))
+				rows = append(rows, row.New().Add(text.NewCol(12, "test")))
 			}
 
 			sut.AddPages(page.New().Add(rows...))
-			assert.True(t, sut.FitlnCurrentPage(40))
+			assert.Equal(t, 1, sut.FitsOnCurrentPage(text.NewRow(40, "test")))
 		})
 }
 

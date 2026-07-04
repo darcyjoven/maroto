@@ -83,7 +83,7 @@ func New(cfgs ...*entity.Config) core.Maroto {
 func (m *Maroto) AddPages(pages ...core.Page) {
 	for _, page := range pages {
 		if m.currentHeight != m.headerHeight {
-			m.fillPageToAddNew()
+			m.FillPageToAddNew()
 			m.addHeader()
 		}
 		m.addRows(page.GetRows()...)
@@ -164,7 +164,7 @@ func (m *Maroto) RegisterFooter(rows ...core.Row) error {
 // Generate is responsible to compute the component tree created by
 // the usage of all other Maroto methods, and generate the PDF document.
 func (m *Maroto) Generate() (core.Document, error) {
-	m.fillPageToAddNew()
+	m.FillPageToAddNew()
 	m.setConfig()
 
 	if m.config.GenerationMode == generation.Concurrent {
@@ -181,7 +181,7 @@ func (m *Maroto) Generate() (core.Document, error) {
 // GetStructure is responsible for return the component tree, this is useful
 // on unit tests cases.
 func (m *Maroto) GetStructure() *node.Node[core.Structure] {
-	m.fillPageToAddNew()
+	m.FillPageToAddNew()
 
 	str := core.Structure{
 		Type:    "maroto",
@@ -197,10 +197,40 @@ func (m *Maroto) GetStructure() *node.Node[core.Structure] {
 	return node
 }
 
+// FillPageToAddNew is responsible for adding a new page
+func (m *Maroto) FillPageToAddNew() {
+	space := m.cell.Height - m.currentHeight - m.footerHeight
+
+	c := col.New(m.config.MaxGridSize)
+	spaceRow := row.New(space).Add(c)
+
+	m.rows = append(m.rows, spaceRow)
+	m.rows = append(m.rows, m.footer...)
+
+	var p core.Page
+	if m.config.PageNumber != nil {
+		p = page.New(*m.config.PageNumber)
+	} else {
+		p = page.New()
+	}
+
+	p.SetConfig(m.config)
+	p.Add(m.rows...)
+
+	m.pages = append(m.pages, p)
+	m.rows = nil
+	m.currentHeight = 0
+}
+
 func (m *Maroto) addRows(rows ...core.Row) {
 	for _, row := range rows {
 		m.addRow(row)
 	}
+}
+
+func (m *Maroto) fitsOnCurrentPage(heightNewContent, currentHeight float64) bool {
+	sumHeight := heightNewContent + currentHeight + m.footerHeight
+	return sumHeight < m.cell.Height
 }
 
 func (m *Maroto) addRow(r core.Row) {
@@ -208,11 +238,8 @@ func (m *Maroto) addRow(r core.Row) {
 		r.Add(col.New())
 	}
 
-	maxHeight := m.cell.Height
-
 	r.SetConfig(m.config)
 	rowHeight := r.GetHeight(m.provider, &m.cell)
-	sumHeight := rowHeight + m.currentHeight + m.footerHeight
 
 	// Row smaller than the remain space on page
 	if sumHeight <= maxHeight {
@@ -223,7 +250,7 @@ func (m *Maroto) addRow(r core.Row) {
 
 	// As row will extrapolate page, we will add empty space
 	// on the page to force a new page
-	m.fillPageToAddNew()
+	m.FillPageToAddNew()
 
 	m.addHeader()
 
